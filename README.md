@@ -23,6 +23,18 @@ codex plugin add autoprompt@autoprompt
 
 Start Codex and approve the plugin's two hooks when it asks, or later with `/hooks`. Codex asks again after each update.
 
+### Desktop app
+
+If your terminal has no `codex` command, use the copy inside the app. On a Mac:
+
+```bash
+CODEX="$(find /Applications ~/Applications -maxdepth 5 -path '*/Contents/Resources/codex' 2>/dev/null | head -1)"
+"$CODEX" plugin marketplace add ironman5366/autoprompt
+"$CODEX" plugin add autoprompt@autoprompt
+```
+
+Then restart the app and trust the two hooks under **Review hooks** or **Settings > Hooks**. Autoprompt has not been tested in the desktop app yet. It does not work in cloud tasks.
+
 ## Use
 
 | Command | Effect |

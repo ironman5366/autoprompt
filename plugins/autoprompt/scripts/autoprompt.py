@@ -7,7 +7,7 @@
 Codex runs this file as a UserPromptSubmit hook, which handles the command, and as a Stop hook, which gets a
 prediction and returns it as the next message.
 """
-import base64, contextlib, fcntl, http.client, json, os, re, signal, subprocess, sys, threading, time, uuid
+import base64, contextlib, fcntl, http.client, json, os, re, shutil, signal, subprocess, sys, threading, time, uuid
 from pathlib import Path
 
 DEFAULT_LIMIT = 10
@@ -100,22 +100,35 @@ class Session:
 
 # Codex
 
+def find_codex():
+    """The Codex that is running this hook, or else the one on PATH. The desktop app's own copy is not on PATH."""
+    pid = os.getppid()
+    for _ in range(8):
+        out = subprocess.run(["ps", "-ww", "-o", "ppid=,comm=", "-p", str(pid)], capture_output=True, text=True).stdout.split(None, 1)
+        if len(out) < 2: break
+        try: path = os.readlink(f"/proc/{pid}/exe")  # Linux, where ps gives only a short name
+        except OSError: path = out[1].strip()        # macOS, where ps gives the full path
+        if re.fullmatch(r"codex(-(x86_64|aarch64)-.*)?", os.path.basename(path)) and os.path.isabs(path) and os.access(path, os.X_OK):
+            return path
+        pid = int(out[0])
+    path = shutil.which("codex")
+    if not path: raise Problem("could not find the codex command")
+    return path
+
 class AppServer:
     """A private `codex app-server` process with hooks and plugins off, so it cannot trigger this plugin."""
 
     def __init__(self, seconds=SAMPLE_SECONDS):
-        try:
-            self.p = subprocess.Popen(
-                ["codex", "app-server", "--stdio", "-c", "features.hooks=false", "-c", "features.plugins=false"],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        except FileNotFoundError: raise Problem("the codex command was not found on PATH") from None
+        self.p = subprocess.Popen(
+            [find_codex(), "app-server", "--stdio", "-c", "features.hooks=false", "-c", "features.plugins=false"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         self.n, self.timer = 0, threading.Timer(seconds, self.p.kill)
 
     def __enter__(self):
         self.timer.daemon = True
         self.timer.start()
         try:
-            self.call("initialize", clientInfo=dict(name="autoprompt", version="0.1.0"), capabilities=dict(experimentalApi=True))
+            self.call("initialize", clientInfo=dict(name="autoprompt", version="0.1.1"), capabilities=dict(experimentalApi=True))
         except BaseException:
             self.__exit__()
             raise
@@ -136,7 +149,10 @@ class AppServer:
             for line in self.p.stdout:
                 m = json.loads(line)
                 if m.get("id") == self.n and "method" not in m:
-                    if "error" in m: raise Problem(f"{method}: {m['error'].get('message', 'unknown error')}")
+                    if "error" in m:
+                        error = m["error"].get("message", "unknown error")
+                        if f"unknown variant `{method}`" in error: raise Problem("this version of Codex is too old. Update it and try again")
+                        raise Problem(f"{method}: {error}")
                     return m["result"]
         except (OSError, ValueError): pass
         raise Problem(f"{method}: Codex timed out or closed the connection")

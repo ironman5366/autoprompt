@@ -1,4 +1,4 @@
-import json, os, signal, subprocess, sys, tempfile, time, unittest
+import json, os, shutil, signal, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -32,6 +32,12 @@ class Base(unittest.TestCase):
 
     def script(self, *samples, **more):
         (self.dir / "script.json").write_text(json.dumps(dict(samples=samples, **more)))
+
+    def system_path(self):
+        """A PATH with ps but no codex."""
+        (self.dir / "sys").mkdir()
+        (self.dir / "sys" / "ps").symlink_to(shutil.which("ps"))
+        return str(self.dir / "sys")
 
     def popen(self, name, **event):
         event = dict(hook_event_name=name, session_id="s1", turn_id="t1", cwd=str(self.dir), model="new-model",
@@ -147,7 +153,8 @@ class Loop(Base):
 
     def test_stops(self):
         for sample, words in [(say(None), "nothing to suggest"), (say("  "), "nothing to suggest"),
-                              (say("$autoprompt 99"), "autoprompt command"), (dict(error="boom"), "thread/sample: boom")]:
+                              (say("$autoprompt 99"), "autoprompt command"), (dict(error="boom"), "thread/sample: boom"),
+                              (dict(error="Invalid request: unknown variant `thread/sample`, expected"), "too old")]:
             with self.subTest(words):
                 self.type("$autoprompt")
                 self.script(sample)
@@ -175,8 +182,19 @@ class Loop(Base):
 
     def test_codex_missing(self):
         self.type("$autoprompt")
-        self.env["PATH"] = str(self.dir)
-        self.assertEnded(self.stop(), "not found on PATH")
+        self.env["PATH"] = self.system_path()
+        self.assertEnded(self.stop(), "could not find the codex command")
+
+    def test_uses_the_codex_that_runs_the_hook(self):
+        """As in the desktop app, whose own codex is not on PATH."""
+        app = self.dir / "My App.app"
+        app.mkdir()
+        shutil.copy(shutil.which("sleep"), app / "codex")
+        os.chmod(app / "codex", 0o755)
+        ps = lambda cmd, **_: mock.Mock(stdout={"10": "11 /bin/sh\n", "11": f"1 {app / 'codex'}\n"}.get(cmd[-1], ""))
+        with mock.patch.object(ap.os, "getppid", return_value=10), mock.patch.object(ap.subprocess, "run", ps), \
+             mock.patch.object(ap.os, "readlink", side_effect=OSError):
+            self.assertEqual(ap.find_codex(), str(app / "codex"))
 
     def test_expired_run_does_not_restart(self):
         self.type("$autoprompt")

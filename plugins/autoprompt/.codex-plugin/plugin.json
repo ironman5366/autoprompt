@@ -1,6 +1,6 @@
 {
   "name": "autoprompt",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Automatically accepts Codex's own prediction of your next message.",
   "author": {"name": "Will Beddow", "url": "https://github.com/ironman5366"},
   "repository": "https://github.com/ironman5366/autoprompt",
