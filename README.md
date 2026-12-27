@@ -1,6 +1,6 @@
 # autoprompt
 
-Codex predicts your next prompt. Autoprompt sends it automatically.
+Auto-accept codex suggestions
 
 [![Three prompts sent automatically, ending with “Can you push this to main?” and a scramble for the stop button.](docs/demo.gif)](https://raw.githubusercontent.com/ironman5366/autoprompt/main/docs/demo.mp4)
 
