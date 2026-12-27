@@ -76,14 +76,13 @@ class Base(unittest.TestCase):
 
 class Commands(Base):
     def test_forms(self):
-        for text, limit, instructions in [
-            ("$autoprompt", 10, ""), ("$autoprompt 3", 3, ""), ("$autoprompt 3 push back\na lot", 3, "push back\na lot"),
-            ("$autoprompt keep it simple", 10, "keep it simple"), ("$autoprompt:autoprompt 4 x", 4, "x"),
-            ("[$autoprompt](/a b/SKILL.md) 5 y", 5, "y"), ("$autoprompt 3rd item first", 10, "3rd item first"),
+        for text, limit in [
+            ("$autoprompt", 10), ("$autoprompt 3", 3), ("$autoprompt 3 fix this\nand that", 3), ("$autoprompt fix this", 10),
+            ("$autoprompt:autoprompt 4 x", 4), ("[$autoprompt](/a b/SKILL.md) 5 y", 5), ("$autoprompt 3rd item first", 10),
         ]:
             with self.subTest(text):
                 self.assertIn(f"next {limit} messages", self.told(text))
-                self.assertEqual((self.state()["limit"], self.state()["instructions"]), (limit, instructions))
+                self.assertEqual(self.state()["limit"], limit)
 
     def test_other_messages_are_ignored(self):
         for text in ("hello", "what does $autoprompt do?", "$autoprompter", "$autoprompt-loop 3", "autoprompt 3"):
@@ -97,7 +96,7 @@ class Commands(Base):
 
     def test_off_and_status(self):
         self.assertIn("is off", self.told("$autoprompt status"))
-        self.type("$autoprompt 3 be brief")
+        self.type("$autoprompt 3")
         self.assertIn("0 of 3", self.told("$autoprompt status"))
         self.assertIn("is off", self.told("$autoprompt off"))
         self.assertIn("already off", self.told("$autoprompt off"))
@@ -122,8 +121,8 @@ class Loop(Base):
         self.assertEnded(self.stop(), "finished: 2 of 2")
         self.assertEqual(len(self.calls("thread/sample")), 2)
 
-    def test_native_prompt_is_unchanged_without_instructions(self):
-        self.type("$autoprompt")
+    def test_native_prompt_is_used_as_it_is(self):
+        self.type("$autoprompt 5 a message for Codex")
         self.script(say("a"))
         self.stop()
         [sample], [fork] = self.calls("thread/sample"), self.calls("thread/fork")
@@ -133,15 +132,13 @@ class Loop(Base):
         self.assertEqual((fork["threadId"], fork["sandbox"], fork["approvalPolicy"]), ("s1", "read-only", "never"))
         self.assertEqual(self.calls("thread/delete"), [dict(threadId="the-fork")])
 
-    def test_instructions_follow_the_native_prompt(self):
+    def test_native_prompt_with_schema_and_model(self):
         self.config(prompt_with_schema="FULL PROMPT", prediction_model="special")
-        self.type("$autoprompt push back {a lot}")
+        self.type("$autoprompt")
         self.script(say("a"))
         self.stop()
         [sample] = self.calls("thread/sample")
-        self.assertTrue(sample["prompt"].startswith("FULL PROMPT\n"))
-        self.assertTrue(sample["prompt"].endswith("push back {a lot}"))
-        self.assertEqual(sample["model"], "special")
+        self.assertEqual((sample["prompt"], sample["model"]), ("FULL PROMPT", "special"))
 
     def test_manual_messages_do_not_count(self):
         self.type("$autoprompt 2")
@@ -247,7 +244,7 @@ class Races(Base):
         self.assertFalse((self.data / "s1.fork").exists())
 
     def test_files_are_private(self):
-        self.type("$autoprompt secret plan")
+        self.type("$autoprompt")
         self.assertEqual((self.data / "s1.json").stat().st_mode & 0o077, 0)
 
 

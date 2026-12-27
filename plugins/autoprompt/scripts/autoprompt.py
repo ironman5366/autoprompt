@@ -1,6 +1,6 @@
 """Send Codex's own prediction of the user's next message after every turn.
 
-  $autoprompt [N] [instructions]   turn on for N messages (default 10)
+  $autoprompt [N] [message]   turn on for N messages (default 10); Codex gets the message as usual
   $autoprompt status
   $autoprompt off
 
@@ -17,10 +17,6 @@ SAMPLE_SECONDS = 240   # less than the Stop hook's 300 second timeout, which lea
 # The Codex app may write a skill mention as a link: [$autoprompt](path/to/SKILL.md)
 COMMAND = re.compile(r"^\s*(?:\[\$(?:autoprompt:)?autoprompt\]\([^)]*\)|\$(?:autoprompt:)?autoprompt(?![\w:-]))\s*(.*)$", re.S)
 JSON_ONLY = '\n\nReturn only JSON: {"suggestion": "..."} or {"suggestion": null}.'
-INSTRUCTIONS = """
-
-The user has chosen to send your suggestion automatically. They gave these instructions for choosing it, which take priority over the guidance above:
-{}"""
 
 
 class Problem(Exception):
@@ -184,7 +180,7 @@ def parse(text):
     if value is not None and not isinstance(value, str): raise Problem("Codex returned an unreadable prediction")
     return (value or "").strip() or None
 
-def predict(event, instructions, session):
+def predict(event, session):
     """Predict on a temporary copy of the thread, then delete the copy. Codex cannot sample an ephemeral copy."""
     with AppServer() as server:
         config = prediction_config(server)
@@ -192,7 +188,6 @@ def predict(event, instructions, session):
         if config.get("is_enabled") is False: raise Problem("OpenAI has turned predictions off for this account")
         if model in (config.get("unsupported_models") or []): raise Problem(f"Codex does not support predictions with {model}")
         prompt = config.get("prompt_with_schema") or config["prompt"] + JSON_ONLY
-        if instructions: prompt += INSTRUCTIONS.format(instructions)
 
         with contextlib.suppress(Problem): session.delete_copy(server)  # from an earlier interrupted prediction
         fork = server.call("thread/fork", threadId=event["session_id"], cwd=event["cwd"], model=event["model"],
@@ -212,9 +207,9 @@ def predict(event, instructions, session):
 
 # Hooks
 
-def tell(message, note="", **more):
+def tell(message, **more):
     """Answer a command through the model. Blocking the prompt instead would cut short a turn that is in progress."""
-    context = f'{message} {note}If you were in the middle of a task, carry on with it. Otherwise reply only "{message}"'
+    context = f'{message} If there is a task to do or finish, do it. Otherwise reply only "{message}"'
     return dict(hookSpecificOutput=dict(hookEventName="UserPromptSubmit", additionalContext=context), **more)
 
 def on_prompt(event, session):
@@ -228,14 +223,12 @@ def on_prompt(event, session):
         run = session.run()
         if not run: return tell("Autoprompt is off.")
         return tell(f"Autoprompt is on: {run['used']} of {run['limit']} messages sent.")
-    n = re.match(r"(\d+)(?!\S)\s*", arg)
-    limit, instructions = (int(n[1]), arg[n.end():]) if n else (DEFAULT_LIMIT, arg)
+    n = re.match(r"(\d+)(?!\S)", arg)
+    limit = int(n[1]) if n else DEFAULT_LIMIT
     if limit < 1: return tell("Autoprompt needs a limit of at least 1.")
-    session.start(dict(id=uuid.uuid4().hex, limit=limit, used=0, instructions=instructions, last=None, at=time.time()))
+    session.start(dict(id=uuid.uuid4().hex, limit=limit, used=0, last=None, at=time.time()))
     warning = "Autoprompt: this session does not ask for approval, so predicted messages can act without you."
     return tell(f"Autoprompt is on for the next {limit} messages.",
-                "Any text after the command tells autoprompt how to choose the user's next messages. "
-                "It is not a request to you, so do not act on it. ",
                 **(dict(systemMessage=warning) if event.get("permission_mode") == "bypassPermissions" else {}))
 
 def on_stop(event, session):
@@ -248,7 +241,7 @@ def on_stop(event, session):
             return dict(systemMessage=f"Autoprompt {message}") if session.end(run["id"]) else None
 
         if run["used"] >= run["limit"]: return finish(f"finished: {run['used']} of {run['limit']} messages sent.")
-        try: text = predict(event, run["instructions"], session)
+        try: text = predict(event, session)
         except Exception as e: return finish(f"stopped: {str(e)[:300] or type(e).__name__}")
         if not text: return finish("stopped: Codex has nothing to suggest.")
         if text == run["last"]: return finish("stopped: Codex suggested the same message twice.")
