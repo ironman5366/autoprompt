@@ -16,7 +16,9 @@ PROMPT_TTL = 3600
 SAMPLE_SECONDS = 240   # less than the Stop hook's 300 second timeout, which leaves time to clean up
 # The Codex app may write a skill mention as a link: [$autoprompt](path/to/SKILL.md)
 COMMAND = re.compile(r"^\s*(?:\[\$(?:autoprompt:)?autoprompt\]\([^)]*\)|\$(?:autoprompt:)?autoprompt(?![\w:-]))\s*(.*)$", re.S)
-JSON_ONLY = '\n\nReturn only JSON: {"suggestion": "..."} or {"suggestion": null}.'
+# The Codex app adds this same line when OpenAI's prompt comes without a schema.
+JSON_ONLY = ('\n\nReturn only JSON matching this schema: {"type":"object","properties":{"suggestion":{"anyOf":[{"type":"string"},'
+             '{"type":"null"}]}},"required":["suggestion"],"additionalProperties":false}.')
 
 
 class Problem(Exception):

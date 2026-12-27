@@ -52,7 +52,7 @@ A `Stop` hook runs after each turn. It:
 2. makes a temporary, read-only copy of the thread and runs the prompt on it with `thread/sample`, the Codex call made for this;
 3. deletes the copy, and returns the prediction to Codex as the next message.
 
-OpenAI's prompt is used as it is. The one addition is a line asking for JSON, if the prompt comes without one. Codex also skips predictions for some models, and autoprompt respects that list.
+This is how the Codex app fills its own prompt bar. The app has no call that returns the finished suggestion, so autoprompt repeats the same steps with the same prompt, including the line the app adds to ask for JSON. Codex also skips predictions for some models, and autoprompt respects that list.
 
 To get the prompt, the hook asks Codex for your ChatGPT access token. It sends the token only to `chatgpt.com` and never stores it. Nothing else is contacted, and there is no telemetry. While it is on, the last prediction is kept in a file in the plugin's data folder that only you can read.
 
