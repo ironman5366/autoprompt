@@ -1,0 +1,16 @@
+{
+  "name": "autoprompt",
+  "version": "0.1.0",
+  "description": "Automatically accepts Codex's own prediction of your next message.",
+  "author": {"name": "Will Beddow", "url": "https://github.com/ironman5366"},
+  "repository": "https://github.com/ironman5366/autoprompt",
+  "license": "MIT",
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "Autoprompt",
+    "shortDescription": "Accept predicted next messages automatically",
+    "developerName": "Will Beddow",
+    "category": "Productivity"
+  }
+}
